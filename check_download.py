@@ -47,4 +47,32 @@ async def check():
             raise AssertionError("Invalid path accepted")
         assert fetch.call_count == 1
 
+
+def check_save_attachment():
+    import tempfile
+    data = b"\x00\xffPK"
+    with tempfile.TemporaryDirectory() as d, patch.object(server, "SHARED_DIR", d), \
+            patch.object(server, "download_bytes", return_value=data):
+        result = server.save_attachment("Cenniki/Towary.xlsx")
+        assert result == {"local_path": os.path.join(d, "Towary.xlsx"), "size_bytes": len(data)}
+        assert open(result["local_path"], "rb").read() == data
+        assert not os.path.exists(result["local_path"] + ".part")
+        for bad in ("../x.xlsx", ""):
+            try:
+                server.save_attachment(bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"Invalid path accepted: {bad!r}")
+    with patch.object(server, "SHARED_DIR", ""):
+        try:
+            server.save_attachment("Cenniki/Towary.xlsx")
+        except ValueError as e:
+            assert "SHARED_DIR" in str(e)
+        else:
+            raise AssertionError("Missing SHARED_DIR accepted")
+
+
 asyncio.run(check())
+check_save_attachment()
+print("OK")

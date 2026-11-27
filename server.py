@@ -196,6 +196,33 @@ def download_file(path: str) -> dict[str, str | int]:
     }
 
 
+# Katalog współdzielony z mail-mcp (ten sam wolumen pod tą samą ścieżką w obu kontenerach).
+SHARED_DIR = os.environ.get("SHARED_DIR", "")
+MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024  # typowy limit załącznika w poczcie
+
+
+@mcp.tool()
+def save_attachment(path: str) -> dict[str, str | int]:
+    """Save a Nextcloud file to the folder shared with mail-mcp and return its local path, up to 25 MiB.
+
+    Use this (not download_file) to attach a file to an email: pass local_path to mail-mcp as the attachment.
+    The file content never goes through the conversation.
+    """
+    require_path(path)
+    if not SHARED_DIR:
+        raise ValueError("SHARED_DIR nie jest ustawiony – brak katalogu współdzielonego z mail-mcp")
+    name = posixpath.basename(path.rstrip("/"))
+    if not name:
+        raise ValueError("Invalid path")
+    data = download_bytes(path, dav_request, MAX_ATTACHMENT_BYTES)
+    local_path = os.path.join(SHARED_DIR, name)
+    tmp = local_path + ".part"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, local_path)  # mail-mcp nigdy nie zobaczy niedopisanego pliku
+    return {"local_path": local_path, "size_bytes": len(data)}
+
+
 @mcp.tool()
 def create_file(path: str, content: str) -> str:
     """Create a UTF-8 text file without overwriting."""
